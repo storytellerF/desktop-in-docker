@@ -10,44 +10,33 @@
 
 ## 快速开始
 
-创建 `.env`，至少设置 VNC 密码：
+准备 Docker、Docker Compose 和 Python 3.10+。在仓库根目录创建或更新 `.env`，设置本地镜像命名空间和自己的 VNC 密码：
 
-```bash
-cat > .env <<'EOF'
+```dotenv
+DOCKER_USERNAME=local
 VNC_PASSWD="change-me"
-EOF
 ```
 
-启动默认镜像：
+示例中的 `local` 让构建和 Compose 使用相同的镜像命名空间，无需登录 Docker Hub。Compose 默认会在宿主机所有接口发布随机端口。如果只从本机访问，请在 [docker-compose.yml](docker-compose.yml) 中将端口绑定到回环地址，例如将 `"6080"` 改为 `"127.0.0.1::6080"`。
+
+构建并启动默认的 X11 桌面。Linux/macOS 可将命令中的 `python` 换为 `python3`：
 
 ```bash
-docker compose up -d
+python scripts/build_image.py -b -S
 ```
 
-查看随机映射到宿主机的端口：
+用脚本输出的 Web 地址访问 noVNC，或用 VNC 客户端连接输出的直连地址。也可以重新查询映射端口：
 
 ```bash
 docker compose port desktop 6080
 docker compose port desktop 5901
-docker compose port desktop 3389
 ```
 
-访问桌面：
-
-- x11 Web VNC：`http://localhost:<6080映射端口>/vnc.html`
-- x11 VNC 直连：`localhost:<5901映射端口>`
-- wayland RDP：`localhost:<3389映射端口>`
-
-compose 示例还暴露了 Webtop 使用的 `3000` 和 `3001` 端口。Webtop 镜像启动后通常访问：
-
-- Webtop Web UI：`http://localhost:<3000映射端口>/`
-- Webtop HTTPS UI：`https://localhost:<3001映射端口>/`（上游默认使用自签名证书）
-
-日志默认挂载到 `./logs`，浏览器缓存和 shell 历史会保存在 Docker volume 中，配置见 [docker-compose.yml](docker-compose.yml)。
+在浏览器打开 `http://localhost:<6080 的宿主端口>/vnc.html`，使用 `.env` 中的密码登录。停止桌面时运行 `python scripts/build_image.py -T`。
 
 ## 构建与启动脚本
 
-推荐使用 [scripts/build_image.py](scripts/build_image.py) 管理构建、打标签、启动和停止。需要 Python 3.10+、Docker 和 Docker Compose；Python 部分无需安装第三方依赖。从项目根目录运行，Linux/macOS 可将命令中的 `python` 换为 `python3`。旧的 `scripts/build-image.sh` 保留为兼容入口，通过 `PYTHON` 环境变量可以指定解释器。
+从项目根目录运行 [scripts/build_image.py](scripts/build_image.py)。Python 部分无需安装第三方依赖。旧的 `scripts/build-image.sh` 可作为兼容入口，通过 `PYTHON` 环境变量指定解释器。
 
 生成或更新 `.env`：
 
@@ -59,18 +48,6 @@ python scripts/build_image.py -c
 
 ```bash
 python scripts/build_image.py -b
-```
-
-构建并启动：
-
-```bash
-python scripts/build_image.py -b -S
-```
-
-停止 compose 服务：
-
-```bash
-python scripts/build_image.py -T
 ```
 
 构建 Webtop 变体：
@@ -85,10 +62,15 @@ python scripts/build_image.py --image-variant webtop -s arch -d xfce -b
 python scripts/build_image.py --image-variant wayland -s arch -b
 ```
 
-发布多架构镜像到 Docker Hub，需要提前 `docker login`：
+按快速开始配置 `.env` 后，可以为上述构建命令追加 `-S` 启动对应容器：
+
+- Webtop 使用 `docker compose port desktop 3001` 查询 HTTPS 端口，然后访问 `https://localhost:<3001 的宿主端口>/`。上游默认使用自签名证书，`3000` 的 HTTP 端口用于反向代理。参见 [LinuxServer Webtop 的安全说明](https://docs.linuxserver.io/images/docker-webtop/#security)。
+- Wayland 使用 `docker compose port desktop 3389` 查询默认 RDP 端口，然后用 RDP 客户端连接 `localhost:<3389 的宿主端口>`。自定义端口时，查询命令使用实际的容器端口。
+
+发布到 Docker Hub 前，先运行 `docker login`，并在 `.env` 中把 `DOCKER_USERNAME` 设置为有推送权限的命名空间。发布使用 buildx 构建 `linux/amd64` 和 `linux/arm64`：
 
 ```bash
-python scripts/build_image.py -P -m --latest
+python scripts/build_image.py -P --latest
 ```
 
 连接正在运行的 VNC 服务。如果本机安装了 `remmina` 会优先使用，否则尝试 `vncviewer`：
@@ -112,7 +94,7 @@ python scripts/build_image.py -P -m --latest
 | `-S, --start` | 使用 Docker Compose 启动服务 |
 | `-T, --stop` | 停止 Docker Compose 服务 |
 | `-P, --publish` | 使用 buildx 构建并推送多架构镜像 |
-| `-m, --multi-arch` | 标记多架构模式；发布路径使用 `linux/amd64,linux/arm64` |
+| `-m, --multi-arch` | 兼容参数，发布始终构建 `linux/amd64,linux/arm64` |
 | `--cn-mirror` | 强制启用国内镜像源和 `-cn` 标签 |
 | `--no-cn-mirror` | 强制禁用国内镜像源 |
 | `--latest` | 额外生成 `latest` 标签 |
@@ -144,7 +126,7 @@ Wayland 发行版和桌面：
 
 `weston` 是轻量 Wayland compositor，负责显示合成和 RDP 输出；它不是 XFCE、MATE、KDE、GNOME 这类完整桌面环境。首版 Wayland 镜像提供 Weston 桌面、RDP 入口和常用 GUI 应用，不实现完整 Plasma/GNOME 会话。
 
-Webtop 支持的系统与桌面组合（受[上游镜像标签](https://docs.linuxserver.io/images/docker-webtop/#version-tags)限制）：
+本项目构建入口支持以下 Webtop 组合。基础镜像使用 `<system>-<desktop>` 格式的 [上游标签](https://docs.linuxserver.io/images/docker-webtop/#version-tags)：
 
 | 系统 | 桌面 |
 | --- | --- |
@@ -154,9 +136,7 @@ Webtop 支持的系统与桌面组合（受[上游镜像标签](https://docs.lin
 | Arch | xfce、kde、mate |
 | Alpine | kde |
 
-本入口使用 `<system>-<desktop>` 形式的上游标签。Alpine/XFCE 在上游使用 `latest`，没有对应的 `alpine-xfce` 标签，当前入口尚未映射这个别名。
-
-其他 Webtop 组合会在调用 Docker 前拒绝，并列出该系统支持的桌面；不会回退到其他桌面。国内镜像源开关不改变支持范围。构建入口允许的矩阵为 x11 62 项、Webtop 28 项、Wayland 2 项，共 92 项（均包含国内镜像源开/关）。
+其他 Webtop 组合（包括 Alpine/XFCE）会在调用 Docker 前被构建入口拒绝，并列出该系统支持的桌面。国内镜像源开关不改变支持范围。
 
 当前限制：
 
@@ -177,7 +157,7 @@ Alpine x11 未通过 `-v` 或 `SYSTEM_VERSION` 指定版本时，按桌面选择
 
 LXDE 使用 Alpine 的 LXSession、PCManFM、Openbox，并构建缺失的上游 LXPanel 和 lxde-common。Enlightenment 使用真正的现代 Enlightenment 0.27.1 源码及 Alpine EFL，不以 E16 或其他桌面替代。源码版本及校验值固定在构建脚本中。显式版本配置仍优先，不会静默切换到另一个发行版。
 
-Alpine X11 与 Alpine Webtop KDE 会将桌面会话中过高的文件描述符硬上限限制为 65536，保留更低的已有上限。部分 Docker 主机的默认值超过十亿，musl 上的 D-Bus、Qt 子进程启动路径会因此长时间阻塞，表现为黑屏。实际验证需同时检查桌面画面、应用启动及键盘输入；仅有服务启动或协议握手成功不能视为桌面可用。
+Alpine X11 与 Alpine Webtop KDE 会将桌面会话中过高的文件描述符硬上限限制为 65536，以避免在部分 Docker 主机上启动时黑屏。
 
 部分桌面环境没有对应系统的专用 Dockerfile 时，脚本会回退到该桌面的 Debian Dockerfile。Webtop 模式下如果没有系统专用模板，也会回退到 Debian 模板，并通过 `WEBTOP_BASE_IMAGE` 指定上游镜像 tag。
 
@@ -185,21 +165,21 @@ Alpine X11 与 Alpine Webtop KDE 会将桌面会话中过高的文件描述符�
 
 构建脚本按命令行参数、`.env`、进程环境变量、默认值的顺序读取配置。`.env` 使用 `KEY=value` 格式，支持注释和引号；Python 入口按字面值读取，不执行 Shell 命令或变量展开。`-c` 会交互更新密码、Docker Hub 用户名和时间戳，并保留其他配置。Wayland 未指定 `-d` 时使用 `weston`。
 
-可以在 `.env` 或 `docker-compose.yml` 的 `environment:` 中设置：
+镜像名称、宿主机端口映射和挂载路径由 Compose 插值决定。容器环境由 [docker-compose.yml](docker-compose.yml) 的 `env_file: .env` 和 `environment:` 提供，后者会覆盖同名的 `.env` 设置。使用 Compose 启动 X11 时请将 `VNC_PASSWD` 写入 `.env`。
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DOCKER_USERNAME` | `storytellerf` | compose 拉取镜像时使用的 Docker Hub 用户或命名空间 |
-| `IMAGE_TAG` | `snapshot` | compose 使用的镜像标签 |
-| `VNC_PASSWD` | 构建入口默认 `password` | x11 VNC 密码；使用前请设置自己的密码 |
-| `VNC_GEOMETRY` | `1280x800`，compose 示例为 `1920x1080` | x11 VNC 分辨率 |
+| `DOCKER_USERNAME` | 直接运行 Compose 时为 `storytellerf` | 镜像命名空间，本地构建并启动时应显式设置 |
+| `IMAGE_TAG` | 直接运行 Compose 时为 `snapshot` | 镜像标签，脚本启动时按构建组合生成 |
+| `VNC_PASSWD` | 构建入口默认 `password` | x11 VNC 密码 |
+| `VNC_GEOMETRY` | `1280x800`，Compose 示例为 `1920x1080` | x11 VNC 分辨率，使用示例时在 `environment:` 中调整 |
 | `VNC_DEPTH` | `24` | x11 VNC 色深 |
 | `RDP_PORT` | `3389` | wayland Weston RDP 容器内监听端口 |
 | `CONTAINER_RDP_PORT` | `3389` | compose 暴露和脚本查询的 wayland RDP 容器端口；通常与 `RDP_PORT` 保持一致 |
-| `CONTAINER_HOME` | x11/wayland 为 `/home/<user>`，webtop 为 `/config` | 日志和持久化目录挂载位置 |
+| `CONTAINER_HOME` | 直接运行 Compose 时为 `/home/user` | 日志和持久化目录挂载位置，脚本启动时根据镜像设置 |
 | `ENABLE_CN_MIRROR` | 按时区自动判断 | 可用 `true` / `false` 控制脚本的国内镜像源模式 |
 
-请在直接启动容器时设置 `VNC_PASSWD`。容器启动脚本在密码为空时会请求无认证模式，但 Debian 等发行版的 TigerVNC 会拒绝对外监听的无认证服务，导致桌面无法启动。Python 构建入口通过 Compose 启动时会提供密码，逻辑见 [base-scripts/start-vnc.sh](base-scripts/start-vnc.sh)。
+直接运行 `docker compose up -d` 时，请在 `.env` 中将 `DOCKER_USERNAME` 和 `IMAGE_TAG` 指向已有镜像，并将 `CONTAINER_HOME` 设置为镜像内的实际路径，例如 Debian X11 的 `/home/debian` 或 Webtop 的 `/config`。Wayland 使用自定义 RDP 端口时，将 `RDP_PORT` 和 `CONTAINER_RDP_PORT` 设为同一个值。日志默认挂载到 `./logs`，Firefox 缓存、配置和 shell 历史保存在 Docker 卷中。
 
 ## 镜像标签
 
@@ -214,7 +194,7 @@ Alpine X11 与 Alpine Webtop KDE 会将桌面会话中过高的文件描述符�
 
 - `desktop-in-docker:<timestamp>`
 - `desktop-in-docker:snapshot`
-- `desktop-in-docker:latest`
+- `desktop-in-docker:latest`（指定 `--latest` 时）
 
 Webtop 标签会以 `webtop-` 开头，例如：
 
@@ -227,40 +207,14 @@ Wayland 标签会以 `wayland-` 开头，例如：
 - `wayland-arch-latest-weston-snapshot`
 - `wayland-arch-latest-weston-latest`
 
-## 项目结构
-
-```text
-.
-├── base-scripts/              # 容器内启动脚本
-├── docker/
-│   ├── config/                # supervisor 与 Webtop 自定义服务配置
-│   └── dockerfiles/           # base、x11、wayland、webtop 和构建片段
-├── fcitx/                     # fcitx 配置
-├── scripts/
-│   ├── build_image.py         # Python 构建、发布、启动主脚本
-│   ├── build-image.sh         # 兼容旧命令的简短入口
-│   └── vnc.sh                 # 本机 VNC 连接辅助脚本
-├── tests/                     # fake docker 测试
-├── docker-compose.yml
-└── README.md
-```
-
-构建时生成的 Dockerfile 会写入：
-
-- `build/x11/`
-- `build/wayland/`
-- `build/webtop/`
-
-这些文件由脚本从 Dockerfile 模板和 `.dockerfrag` 片段合并生成。
-
 ## 开发
 
-离线测试、生成文件和开发流程见 [DEVELOPMENT.md](DEVELOPMENT.md)。
+源码位置、离线测试和桌面会话验证见 [DEVELOPMENT.md](DEVELOPMENT.md)。
 
 ## 安全提示
 
-- 请设置 `VNC_PASSWD`，不要把 VNC 端口直接暴露到不可信网络。
+- 请设置 `VNC_PASSWD`，不要把 VNC 端口直接暴露到不可信网络。部分发行版的 TigerVNC 会拒绝对外监听的无认证服务，空密码可能导致桌面启动失败。
 - Wayland RDP 首版使用自签名 TLS 证书，不提供额外登录认证层；请只绑定本机或可信网络，不要把 RDP 端口直接暴露到公网。
 - x11 基础镜像会创建带免密 sudo 的非 root 用户，方便开发和调试，但不适合运行不可信工作负载。
-- 构建时优先排除可选的独立屏保包，避免远程桌面进入无法解锁的状态。Cinnamon、Fedora LXQt 等桌面强制依赖的屏保保留包并禁用启动入口；Enlightenment、X11 KDE 的集成锁屏通过原生配置禁用。连接认证仍由 `VNC_PASSWD` 控制。
-- Webtop 模式继承 LinuxServer Webtop 的运行模型，容器内主要用户为 `abc`，持久化目录为 `/config`。
+- 远程桌面关闭了可能导致会话无法解锁的屏保和锁屏入口。X11 的连接认证仍由 `VNC_PASSWD` 控制。
+- Webtop 默认无连接认证，继承 LinuxServer Webtop 的 `abc` 用户和 `/config` 持久化目录。

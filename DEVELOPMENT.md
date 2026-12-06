@@ -2,6 +2,16 @@
 
 需要 Python 3.10+，不需要第三方 Python 依赖。真实镜像构建和运行还需要 Docker、Docker Compose，发布需要可用的 buildx builder 和 `docker login`。
 
+## 源码位置
+
+| 路径 | 用途 |
+| --- | --- |
+| `scripts/` | 镜像构建、发布、Compose 启停和本机 VNC 连接入口 |
+| `docker/dockerfiles/` | 基础镜像、X11、Wayland、Webtop 模板和构建片段 |
+| `docker/build/`、`docker/config/` | 镜像构建辅助脚本、包管理器配置和桌面会话配置 |
+| `base-scripts/`、`fcitx/` | 容器内启动脚本和 Fcitx 配置 |
+| `tests/` | 离线回归测试、Docker 替身和容器内运行验证 |
+
 ## 离线测试
 
 从仓库根目录运行（Linux/macOS 可使用 `python3`）：
