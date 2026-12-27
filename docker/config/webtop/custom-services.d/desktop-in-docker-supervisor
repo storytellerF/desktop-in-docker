@@ -3,4 +3,35 @@ set -e
 bash /usr/local/lib/check-directories.sh /config log/supervisor run
 s6-setuidgid abc bash /usr/local/lib/check-directories.sh \
     /config .desktop-in-docker .cache/mozilla/firefox .mozilla/firefox
+
+# The Webtop service starts in parallel with the desktop. Xwayland may
+# allocate a different display from the image's default DISPLAY.
+find_display() {
+    if s6-setuidgid abc xset q >/dev/null 2>&1; then
+        return 0
+    fi
+    [[ ${PIXELFLUX_WAYLAND,,} == true ]] || return 1
+    local socket
+    for socket in /tmp/.X11-unix/X[0-9]*; do
+        [[ -S $socket ]] || continue
+        if s6-setuidgid abc xset -display ":${socket##*X}" q >/dev/null 2>&1; then
+            export DISPLAY=":${socket##*X}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+export WEBTOP_FCITX_AUTOSTART=false
+if [[ -x /usr/bin/fcitx || -x /usr/bin/fcitx5 ]]; then
+    deadline=$((SECONDS + 30))
+    until find_display; do
+        if (( SECONDS >= deadline )); then
+            echo "Cannot start Fcitx: no X11 display is available to abc." >&2
+            exit 1
+        fi
+        sleep 0.5
+    done
+    export WEBTOP_FCITX_AUTOSTART=true
+fi
 exec /usr/bin/supervisord -n -c /opt/desktop-in-docker/supervisord.conf

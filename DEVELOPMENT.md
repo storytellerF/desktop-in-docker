@@ -68,6 +68,8 @@ Alpine + MATE 已在 X11、Webtop 入口统一禁用。X11 组合测试中观察
 
 新增 Webtop 组合前，先确认上游标签存在，再同步 `WEBTOP_DESKTOPS`、测试中独立维护的期望表和 README 支持表。测试期望不应直接导入生产白名单，否则无法发现误开放不支持组合的回归。
 
+Webtop 的自定义 Supervisor 服务和 Xorg 并行启动。验证中国源组合时，以 `abc` 用户检查 `xset q` 能否访问显示服务，并确认 Fcitx 已就绪。Debian 和 Ubuntu 使用 `--no-install-recommends`，需要显式安装 X11、D-Bus 和经典界面模块。在桌面终端运行 `fcitx-remote -m googlepinyin` 应返回 `fcitx-googlepinyin`。普通源镜像未安装输入法时，检查 Supervisor 日志，确认没有反复启动 Fcitx。
+
 配置按命令行参数 > `.env` > 进程环境变量 > 默认值解析。`.env` 仅接受字面赋值，不再作为 Shell 脚本执行。单、双引号值均支持闭合引号后的行尾注释，引号内的 `#` 保留为值；双引号内识别常见转义（如 `\n`、`\t`、`\"`、`\\`），其他反斜杠（如 `\q`）按字面保留，单引号内的内容均按字面保留。未闭合的引号或闭合引号后的非注释内容会报告行号。
 
 Docker 通过参数数组执行，启动和构建失败返回非零状态；Compose 启动成功但端口查询失败时报告缺失映射，不将其误报为启动失败。

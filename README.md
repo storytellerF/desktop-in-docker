@@ -4,7 +4,7 @@
 
 - `x11`：从发行版基础镜像开始安装 TigerVNC、noVNC、supervisor 和指定桌面环境。
 - `wayland`：从 Arch Linux 基础镜像开始安装 Weston，并通过 Weston RDP backend 暴露轻量 Wayland 桌面。
-- `webtop`：基于 LinuxServer Webtop 镜像扩展，额外加入 fcitx 输入法和 supervisor 服务。
+- `webtop`：基于 LinuxServer Webtop 镜像扩展，通过 Supervisor 管理输入法。中国镜像源模式会安装 Fcitx，未安装 Fcitx 的镜像不会启动该服务。
 
 默认构建组合是 `x11 + debian:trixie + xfce`。
 

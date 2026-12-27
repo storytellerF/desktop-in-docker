@@ -92,6 +92,9 @@ class BuildTests(unittest.TestCase):
             self.assertIn(f"WEBTOP_BASE_IMAGE=lscr.io/linuxserver/webtop:{system}-{desktop}", builds[0])
             self.assertFalse(any(arg.startswith("BASE_IMAGE=") for arg in builds[0]))
             self.assertIn("# Source: docker/dockerfiles/fragments/webtop/config.dockerfrag", content)
+            if system in ("debian", "ubuntu"):
+                for package in ("fcitx-module-dbus", "fcitx-module-x11", "fcitx-ui-classic"):
+                    self.assertEqual(package in content.split(), cn, package)
         else:
             user = "user" if system == "fedora" else system
             version = ({"kde": "3.21", "gnome": "3.22", "cinnamon": "edge", "enlightenment": "edge"}
